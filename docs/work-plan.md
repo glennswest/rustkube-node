@@ -168,7 +168,7 @@ Built in 54fec5e (`read_status_line`). sc-build passed (20261125-192241-54fec5e9
 control: the same tests on the old one-read code (branch test/479-repro, 99561479, `SC_BUILD_EXPECT_FAIL=1`) failed all
 three with `bad status line: HT` / `H` / `HTTP/1.0 `. The netns is not entered in the tests (needs root). Issue closed.
 
-### Parked after stormrdp#70 (no test machine): #469, `kubelet_volume_stats_available_bytes` and `_inodes*` for built-in claims
+### Code complete, node check held (forge1's image serving, #495's full nodes): #469, `kubelet_volume_stats_available_bytes` and `_inodes*` for built-in claims
 
 2026-11-25. The issue's second route, the kubelet itself, needs no engine op: stormpump already gives a running
 container's pid (`query_info`, as the identity record uses, #84). Plan:
@@ -225,6 +225,11 @@ node services' claims, mounted by mirror pods), so nothing to read without the s
 2026-11-27: pvetest2 and pvetest3 take runs again. `test run rustkube-node pvc` at 5680c81: ff3a4f0d5d on pvetest2,
 98b285bf06 on pvetest3 (its stormblock stalled earlier, stormblock#752). Parked `--after-run ff3a4f0d5d`. Resume: its
 `pvc-volume-stats` (and #456's `pvc-volume-metrics`); pass → close #469.
+2026-12-26 22:00 CT: ff3a4f0d5d and 98b285bf06 both ended before any case (the machines' apiservers down). `test run … pvc` refused: no
+machine runs a passed release (as #86, #429). A second blocker: the pvetest nodes publish `maximumVolumeSize 0` (#495), so the suite's
+64Mi claim would stay unplaced and `pvc-volume-stats` would fail for want of room, not for this code. Held after
+stormblock-registry#314, #309, stormvm#164 and #495 (queued now, P2). Resume: `stormcentral test run rustkube-node pvc`;
+`pvc-volume-stats` and `pvc-volume-metrics` passed -> close #469.
 
 ### Done (unit-verified; not run on a node): #452, an `https` httpGet probe in the pod netns does a real HTTPS GET
 
