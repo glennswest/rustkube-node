@@ -800,7 +800,7 @@ its install; golden b4c3d8fd17 is running there (at 591f841, queued for #421). p
 but that is cilium, not this issue's flowsdn path. Parked `--after-run b4c3d8fd17`.
 b4c3d8fd17 (pvetest2, flowsdn): `vmi-pod-network` pass, connected to 10.173.65.216:22 after 1056 ms, the guest holds its /32.
 Closed #426; stormvm#138 told (its done-when).
-### Parked after a passed pve install: #405 (P2), AccessCredentialsSynchronized stuck at "waiting for the guest agent to answer"
+### Done, closed 2026-12-27: #405 (P2), AccessCredentialsSynchronized stuck at "waiting for the guest agent to answer"
 2026-11-20. Ruled out (stormcos_qa#52 on the issue): the golden runs qemu-guest-agent and the guest has org.qemu.guest_agent.0.
 Read: the socket path matches stormvm's (`<run>/<ns>/<name>/agent.sock`), qemu's chardev is a single-client server, nothing in
 stormvm holds it open. Kubelet flaw: `agent_up` is "guest-network-get-interfaces succeeded within 2 s", so an agent that answers
@@ -856,6 +856,11 @@ still refused with the switch on → read the guest's AVC (`ausearch -m avc -c q
 b7fa47aa20 errored (pvetest3's apiserver no /readyz in 10 min: the machine). 1362272fcc still queued. Reported on #405; parked
 `--after-run 1362272fcc`.
 1362272fcc errored too (pvetest2's apiserver). Parked `--after-install` a passed pve install; then golden; vmi-agent-keys True → close.
+2026-12-27: verified by sc's nightly `medium`, whose `vm-ssh-key-synced` is the check #405 was filed from (qemu, fedora-44 golden, a
+seed that turns `virt_qemu_ga_manage_ssh` on, sc ee7933a): True in 18-64 s in 7e5486bb1e and 5fac235a25 (pvetest1), 3f59f7bef4,
+939edd7b99 and 3fe642531b (pvetest3). The kubelet writes True only on the agent's own success. This repo's `vmi-agent-keys` has not
+run since 99ab59e; the message naming the switch is unit-tested only.
+
 ### Parked after stormcentral#2542 (vmimages data_size 1G): #421 (P2), direct kernel boot from the golden's kernel (vmcloud-image-operator#62, stormvm#111)
 2026-11-20. Finding: no mount is needed. stormvm's machine spec is `root: Root::Inherit`, which stormpump documents as "the
 host's mount view", and `/data/vmimages` is a pallet volume mounted on the host (stormcos boot.d `volume vmidata /data/vmimages`);
