@@ -82,7 +82,10 @@ for f, v in [("--runtime", "stormpump"), ("--cri-socket", "/hostrun/stormpump.so
     assert a[a.index(f) + 1] == v, (f, v)
 assert k["depends_on"] == ["cni-stale-config"]
 assert k["api"][0]["url"] == "https://127.0.0.1:10250/pods"
-assert c["stormlog"]["file"] == {"max_size_bytes": 8388608, "max_files": 3, "max_runs": 5}
+f = c["stormlog"]["file"]
+assert f == {"max_size_bytes": 4194304, "max_files": 4, "max_runs": 4}, f
+# #493: all the files a process may hold fit the kubelet's cap, 40 MiB.
+assert (1 + f["max_files"] + f["max_runs"]) * f["max_size_bytes"] <= 40 << 20, f
 PY
 else
     echo "skip config.toml parse: no python3 tomllib"

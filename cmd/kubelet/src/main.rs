@@ -195,6 +195,11 @@ struct Cli {
     #[arg(long, env = "CONTAINER_LOG_MAX_FILES", default_value_t = kubelet::container_logs::DEFAULT_MAX_FILES)]
     container_log_max_files: usize,
 
+    /// The most one node service's logs take on this node (#493), and never
+    /// more than 75% of their volume: past it the oldest are deleted.
+    #[arg(long, env = "NODE_LOG_MAX_SIZE", default_value = "40Mi")]
+    node_log_max_size: String,
+
     /// Held back from Pods for the OS (#24): `cpu=500m,memory=1Gi,ephemeral-storage=1Gi`.
     /// Allocatable is capacity less this, `--kube-reserved` and the hard
     /// eviction line (memory 100Mi, nodefs 10%).
@@ -317,6 +322,13 @@ fn container_log_rotation(size: &str, files: usize) -> anyhow::Result<kubelet::c
         .ok_or_else(|| anyhow::anyhow!("--container-log-max-size {size:?}: a positive quantity, e.g. 10Mi"))?;
     anyhow::ensure!(files >= 2, "--container-log-max-files {files}: at least 2 (the live file and one rotation)");
     Ok(kubelet::container_logs::Rotation { max_size, max_files: files })
+}
+
+/// `--node-log-max-size` (#493): a positive quantity. There is no "no limit".
+fn node_log_max_size(size: &str) -> anyhow::Result<u64> {
+    kubelet::storage::parse_quantity(size)
+        .filter(|b| *b > 0)
+        .ok_or_else(|| anyhow::anyhow!("--node-log-max-size {size:?}: a positive quantity, e.g. 40Mi"))
 }
 
 /// The engine's CA (#312): an empty value is none, and an `https://` engine
@@ -696,6 +708,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
         parse("--system-reserved", &cli.system_reserved)?.plus(&parse("--kube-reserved", &cli.kube_reserved)?)
     };
     let container_log = container_log_rotation(&cli.container_log_max_size, cli.container_log_max_files)?;
+    let node_log_max_size = node_log_max_size(&cli.node_log_max_size)?;
     let backup_stores = cli
         .backup_store
         .iter()
@@ -748,6 +761,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
         },
         metadata_max_staleness: std::time::Duration::from_secs(cli.metadata_max_staleness),
         container_log,
+        node_log_max_size,
         migration: kubelet::vm_migration::Config {
             stormstorage: cli.stormstorage.as_deref().map(|url| {
                 kubelet::engine::EngineClient::new(url, kubelet::engine::TokenSource::files([&cli.stormstorage_token_file]))
@@ -956,6 +970,17 @@ mod tests {
             let e = Cli::try_parse_from(["kubelet", "--runtime", retired]).err().expect(retired);
             assert_eq!(e.kind(), clap::error::ErrorKind::InvalidValue, "{retired}");
         }
+    }
+
+    /// #493: the default is the module's, and a limit is not optional.
+    #[test]
+    fn node_log_max_size_flag() {
+        let cli = Cli::try_parse_from(["kubelet"]).unwrap();
+        if std::env::var_os("NODE_LOG_MAX_SIZE").is_none() {
+            assert_eq!(node_log_max_size(&cli.node_log_max_size).unwrap(), kubelet::log_cap::DEFAULT_MAX_SIZE);
+        }
+        assert!(node_log_max_size("0").is_err());
+        assert!(node_log_max_size("all").is_err());
     }
 
     /// #216: upstream's defaults, and what upstream refuses.

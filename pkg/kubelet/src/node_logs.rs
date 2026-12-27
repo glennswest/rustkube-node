@@ -118,7 +118,7 @@ pub fn log_dirs(root: &Path) -> std::collections::BTreeMap<String, PathBuf> {
 
 /// What a log file in a stormd log directory is.
 #[derive(Debug, PartialEq)]
-enum Kind {
+pub(crate) enum Kind {
     /// `<proc>.log`
     Live,
     /// `<proc>.<N>.log`
@@ -130,7 +130,7 @@ enum Kind {
 }
 
 /// A file name, as a process and what the file is.
-fn classify(name: &str) -> Option<(String, Kind)> {
+pub(crate) fn classify(name: &str) -> Option<(String, Kind)> {
     let stem = name.strip_suffix(".log")?;
     if stem.is_empty() || stem.starts_with('.') {
         return None;

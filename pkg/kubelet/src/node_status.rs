@@ -1065,7 +1065,7 @@ fn pid_stats() -> Option<(u64, u64)> {
 
 /// (total, available) bytes of the filesystem containing `path`, via statvfs(3).
 #[cfg(target_os = "linux")]
-fn statvfs_bytes(path: &str) -> Option<(u64, u64)> {
+pub(crate) fn statvfs_bytes(path: &str) -> Option<(u64, u64)> {
     use std::ffi::CString;
     let c = CString::new(path).ok()?;
     // SAFETY: statvfs fills a zeroed buffer; the return code is checked.
@@ -1078,7 +1078,7 @@ fn statvfs_bytes(path: &str) -> Option<(u64, u64)> {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn statvfs_bytes(_path: &str) -> Option<(u64, u64)> {
+pub(crate) fn statvfs_bytes(_path: &str) -> Option<(u64, u64)> {
     None
 }
 

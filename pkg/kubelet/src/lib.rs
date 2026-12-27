@@ -21,6 +21,7 @@ pub mod mirror_namespaces;
 pub mod multus;
 pub mod network_status;
 pub mod node_health;
+pub mod log_cap;
 pub mod node_logs;
 pub mod rdma;
 pub mod shared_stormd;

@@ -240,14 +240,15 @@ restart_after_stalled_secs = 600
 # thing, one of them programming rules the other would fight over, is worse
 # than either.
 
-# The log volume is 64 MiB, so the defaults — rotate at 100 MiB, keep 10
-# generations — would never rotate and would simply fill it. Sized to what is
-# actually there: 8 MiB a file, three generations, five finished runs, which is
-# ~40 MiB worst case and leaves room.
+# The log volume is 64 MiB, 53.5 of them usable. A process may hold its live
+# file, max_files rotations and max_runs finished runs, each up to
+# max_size_bytes: here 9 x 4 MiB = 36 MiB. The stage's 8 MiB, 3 and 5 were
+# 9 x 8 = 72 MiB, and filled forge1's volume (#493). The kubelet holds every
+# service's directory under a cap besides (log_cap.rs).
 [stormlog.file]
-max_size_bytes = 8388608
-max_files = 3
-max_runs = 5
+max_size_bytes = 4194304
+max_files = 4
+max_runs = 4
 CONF
 # TLS on stormd's process API (#371, stormd#32): off until the console reads
 # over TLS, as in the stage; the platform's [build] stormd_api_tls turns it on.

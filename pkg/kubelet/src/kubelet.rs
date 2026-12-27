@@ -92,6 +92,8 @@ pub struct KubeletConfig {
     /// Container log rotation (`--container-log-max-size`,
     /// `--container-log-max-files`, #216).
     pub container_log: crate::container_logs::Rotation,
+    /// The most one node service's logs take (`--node-log-max-size`, #493).
+    pub node_log_max_size: u64,
     /// stormstorage and the node's certificate, for live migrations (#40).
     /// The node's address is filled in by the kubelet.
     pub migration: crate::vm_migration::Config,
@@ -138,6 +140,7 @@ impl Default for KubeletConfig {
             storage: crate::capacity::Policy::default(),
             metadata_max_staleness: crate::vm_manager::METADATA_MAX_STALENESS,
             container_log: Default::default(),
+            node_log_max_size: crate::log_cap::DEFAULT_MAX_SIZE,
             migration: Default::default(),
             backup_stores: Vec::new(),
             vm_kernel_dirs: vec![crate::vm_kernel_boot::DEFAULT_DIR.to_string()],
@@ -582,6 +585,12 @@ impl Kubelet {
         // Containers' logs rotated as upstream's ContainerLogManager does
         // (#216): every 10 s, past --container-log-max-size.
         tokio::spawn(crate::container_logs::monitor("/var/log/pods".into(), self.config.container_log));
+        // No log fills its volume: the node services' and the pods' (#493).
+        tokio::spawn(crate::log_cap::monitor(
+            crate::node_logs::HOST_ROOT.into(),
+            "/var/log/pods".into(),
+            self.config.node_log_max_size,
+        ));
 
         // Pods' ServiceAccount tokens, written again at 80% of their life
         // (#122): on the earliest one's deadline, at most a minute apart so

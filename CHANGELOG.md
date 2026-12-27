@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-27
+
+- **fix:** No log fills its volume (#493, the owner's "rotate and delete logs"). forge1's `rustkube-node-logs` volume (53.5 MiB usable) was full at its 15:53 boot on 2026-12-26, and `kubelet.log` could not be written from 16:43. All of it was the kubelet's own log: stormd keeps files by count, and the image's limits (8 MiB, 3 rotations, 5 finished runs) allow 72 MiB. Nothing deletes for want of room, so it stayed full.
+  - The kubelet now holds every node service's log directory, and `/var/log/pods`, under a cap (`log_cap.rs`, every 30 s): live files rotated by size and daily, 5 rotations and 5 finished runs per process, the oldest deleted first past `--node-log-max-size` (new, `40Mi`) or 75 % of the volume, and a WARN at 80 % used. A full volume is freed by the first pass.
+  - `deploy/build-image.sh`: stormd's limits for this image are 4 MiB, 4 rotations and 4 runs, 36 MiB at most. The image test checks that they fit the cap.
+
 ## 2026-12-26
 
 - **change:** An image the node lacks is demanded with `GET /v1/goldens/{image}?demand=true` (#341, for #492), not by minting a registry clone and deleting it. The clone was exported over NVMe/TCP to this node's host NQN, and nothing connected to it. Asking for that host's DH-HMAC-CHAP secret and TLS key there would have made the engine refuse this node everywhere without keys nobody kept. A pull now exports nothing and names no host. A golden whose build failed says why in the pull error. Needs stormblock-registry v0.58.0 (2026-11-07) or later.
