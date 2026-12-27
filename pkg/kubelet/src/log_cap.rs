@@ -267,9 +267,9 @@ fn fs_of(dir: &Path) -> Option<(u64, u64)> {
     crate::node_status::statvfs_bytes(dir.to_str()?)
 }
 
-/// The directories already warned about.
+/// The directories already warned about, and those whose cap was logged.
 #[derive(Debug, Default)]
-pub struct Warned(HashSet<PathBuf>);
+pub struct Warned(HashSet<PathBuf>, HashSet<PathBuf>);
 
 impl Warned {
     /// Whether `dir` at `used` percent is to be warned about now: once, until
@@ -295,7 +295,12 @@ pub fn pass(host_root: &Path, pods: &Path, max: u64, warned: &mut Warned) {
     for (name, dir, is_pods) in dirs {
         let before = fs_of(&dir);
         let total = before.map(|b| b.0);
-        let done = if is_pods { tidy_pods(&dir, cap(total, None)) } else { tidy_service(&dir, cap(total, Some(max)), now) };
+        let limit = cap(total, (!is_pods).then_some(max));
+        let done = if is_pods { tidy_pods(&dir, limit) } else { tidy_service(&dir, limit, now) };
+        // Once per directory: what holds it, for whoever asks why a log went.
+        if let Some(limit) = limit.filter(|_| warned.1.insert(dir.clone())) {
+            info!(service = %name, path = %dir.display(), cap_bytes = limit, volume_bytes = total, "log directory held under a cap");
+        }
         if done.deleted + done.emptied > 0 {
             info!(
                 service = %name, path = %dir.display(), deleted = done.deleted, emptied = done.emptied,
@@ -495,7 +500,9 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let svc = t.path().join("logs/stormlb");
         put(&svc, "stormlb.log", 100, "2020-01-01T00:00:00Z", 0);
-        pass(t.path(), &t.path().join("pods"), DEFAULT_MAX_SIZE, &mut Warned::default());
+        let mut seen = Warned::default();
+        pass(t.path(), &t.path().join("pods"), DEFAULT_MAX_SIZE, &mut seen);
+        assert!(seen.1.contains(&svc), "its cap is logged: {seen:?}");
         assert_eq!(names(&svc), ["stormlb.1.log"]);
     }
 

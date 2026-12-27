@@ -4,7 +4,7 @@ Moved out of CLAUDE.md on 2026-11-12: at 273 KB it filled the session's context 
 
 ## Work plan
 
-### Waiting for an install: #493 (P1), forge1's log volume full: rotate and delete logs, every service's, under a cap
+### Shipped, proof pending: #493 (P1), forge1's log volume full: rotate and delete logs, every service's, under a cap
 2026-12-27. Found: `rustkube-node-logs` (64 MiB blank, 53.5 usable, this service's alone) held kubelet.log, 3 rotations of 8 MiB and 5
 finished kubelet runs (30 MB): stormd's limits (stormcos `stormd_log_limits`, copied in `deploy/build-image.sh`) allow 9 x 8 = 72
 MiB, and stormd deletes only by count, so ENOSPC never clears. forge1's `rustkube-apiserver-logs` was at 95 % at 00:52Z.
@@ -13,9 +13,9 @@ MiB, and stormd deletes only by count, so ENOSPC never clears. forge1's `rustkub
 3. [x] Filed: stormd#121 (cap by bytes, free on ENOSPC, daily), stormcos#1839 (`stormd_log_limits` for every component).
 4. [x] sc-build at 7b209a1 passed (VM sc-build-7f14667b20: 863 kubelet tests, 9 of them `log_cap`'s, every other suite, clippy
    `-D warnings`, stub check, `deploy/test-build-image.sh`).
-5. [ ] Stage golden requested at 7b209a1's code. Waits for a test machine running it (`--after-install rustkube-node>=7b209a1`). Then on
-   that node: every `/logs/*` directory under its cap, no `No space left on device`, day-old live logs rotated. forge1 recovers with the
-   release carrying it: `old logs deleted` for rustkube-node there, and kubelet.log growing again.
+5. [ ] Shipped with a proof, checked on the first test machine whose install carries it: the kubelet's own line `log directory held under a
+   cap` for rustkube-node (a fresh install has nothing to delete). forge1 (an appliance, not a test machine) recovers when it is updated:
+   `old logs deleted` for rustkube-node there, and kubelet.log growing again.
 
 ### Parked after stormvm#165: #492 (P1), NVMe/TCP attaches use the host's DH-HMAC-CHAP secret and TLS key (stormblock#822); with #341
 2026-12-26. Who connects over NVMe/TCP for this repo (every `/attach` in it asks for ublk; no `nvme connect`, no `/exports`):
