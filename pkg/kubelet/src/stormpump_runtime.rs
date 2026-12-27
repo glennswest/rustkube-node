@@ -4508,7 +4508,7 @@ mod tests {
         let image = "quay.io/storm/carriedtest:v1";
         assert_eq!(img.image_status(image).await.unwrap().unwrap().id, "/pallets/carriedtest", "present before any pull");
         assert_eq!(img.pull_image(image).await.unwrap(), "/pallets/carriedtest");
-        assert!(reg.lock().unwrap().clones.is_empty(), "nothing demanded of the cluster");
+        assert!(reg.lock().unwrap().demands.is_empty(), "nothing demanded of the cluster");
         assert!(reg.lock().unwrap().golden_lookups.iter().any(|g| g == image), "its config is the registry's record");
 
         // Read from the container's own root: the path holds nothing here.
