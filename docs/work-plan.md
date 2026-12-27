@@ -4,6 +4,11 @@ Moved out of CLAUDE.md on 2026-11-12: at 273 KB it filled the session's context 
 
 ## Work plan
 
+### Done: #486 (P2), the README's 1 PiB format time named no run
+2026-12-27. The numbers (1016 s, 1.6 GiB, 264 s) are stormblock#289's, from `ci-emulated-pib-verify.sh` on emulated drives in a build VM:
+not real hardware, no run id. Taken out of README and `storage.rs`; the README links the report. No node figure can replace them: in the
+four nightly mediums of 12-06 to 12-17 every size case ended as "no room" (`maximumVolumeSize 0`), filed separately.
+
 ### Shipped, proof pending: #493 (P1), forge1's log volume full: rotate and delete logs, every service's, under a cap
 2026-12-27. Found: `rustkube-node-logs` (64 MiB blank, 53.5 usable, this service's alone) held kubelet.log, 3 rotations of 8 MiB and 5
 finished kubelet runs (30 MB): stormd's limits (stormcos `stormd_log_limits`, copied in `deploy/build-image.sh`) allow 9 x 8 = 72

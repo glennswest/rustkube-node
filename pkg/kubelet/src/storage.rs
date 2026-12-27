@@ -67,7 +67,7 @@ use serde_json::Value;
 /// #67: "ext4 might work"; stormcos#91's measurements found nothing that forces
 /// XFS). Up to 1 PiB since stormblock carries mkfs-ext4 v4.1.1 (#149,
 /// stormblock#289: mkfs.ext4.rs#10's streaming format, #9's inode count at
-/// 256 TiB and up; a 1 PiB template formats in 1016 s at 1.6 GiB peak).
+/// 256 TiB and up).
 pub const SIZE_CLASSES: &[(&str, u64, ClassFs)] = &[
     ("1M", MIB, ClassFs::Ext4),
     ("16M", 16 * MIB, ClassFs::Ext4),
