@@ -4,7 +4,7 @@ Moved out of CLAUDE.md on 2026-11-12: at 273 KB it filled the session's context 
 
 ## Work plan
 
-### Built, closing on its sc-build: #487 (P2), a claim with no run in docs/event-driven-design.md
+### Done (sc-build-b3445c14f0 at 7904f2d): #487 (P2), a claim with no run in docs/event-driven-design.md
 2026-12-27. Each statement of the paragraph checked against `workload.rs` and its tests. All held but one: `Dependency::Driver` is put in
 the index and never woken by (`kubelet.rs` wakes every Pod when a driver registers), so the text says that. The sweep's own patterns
 (stormcentral `src/stubs.rs`), run over every tracked `*.md`, find nothing else here outside the files it skips.
