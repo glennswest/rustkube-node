@@ -509,7 +509,7 @@ f948ce2ee55f (`vm_restore.rs:280` at a354e09e690a): the stop-before-restore chec
 the check proceeds only on a confirmed 404, and waits (retried next pass) on an error or a body that is not JSON.
 Tests: the fake apiserver answers a stored `__status`/`__raw` marker; a 500 and a malformed VMI make nothing.
 
-### Parked after csi run 9e5cd6e67e: #429 (P3), attach to a tty/stdin container after a kubelet restart on stormpump
+### Code complete, node check held behind forge1's image serving: #429 (P3), attach to a tty/stdin container after a kubelet restart on stormpump
 
 Built in 66838de; sc-build passed (VM sc-build-a4fc712f82, build + every test); clippy on the touched files shows only
 older findings (#386). New tests: `stormpump_ring::tests::a_kept_deposit_is_tagged_kept_and_its_copy_reads_back`,
@@ -534,6 +534,11 @@ through the restarted kubelet sends the line (tty: + ^D, canonical EOF; pipe: + 
 Succeed with `stdin-eof 18: hello from attach` (`attach_verdict`). Built 697a3ff (+ README, docs/csi.md, CHANGELOG); test crate
 sc-build 20261127-001407-697a3ff9. csi queued: 9e5cd6e67e (pvetest2), bd6c2f3818 (pvetest3); 14.06+ kubelet ⊇ 66838de.
 Parked `--after-run 9e5cd6e67e`. Pass → close #429 (the kubelet's `console taken back` line is in its journal there).
+2026-12-26 21:50 CT: 9e5cd6e67e and bd6c2f3818 both ended before any case (the machines' apiservers down). `test run … csi` refused:
+no machine runs a passed release, as for #86. Held after stormblock-registry#314, #309 and stormvm#164. `csi` is not a nightly suite, and
+its kubelet restart does not belong in `medium` (a gate); asked the master to add it to `[nightly] runs`. Resume: read the newest `csi`
+run at >= 697a3ff, else `stormcentral test run rustkube-node csi`; `kubelet-restart-attach` passed -> close #429.
+
 ### Done: #443 (P1), review: probes drop httpHeaders; gRPC probes are a TCP connect
 
 bb0746994c84 and ff200a3eb18a fixed in e85741a (+ bec01fc borrow fix, 78e9317 doc wording the stub sweep caught).
@@ -656,7 +661,7 @@ Built in 2845af6 (`mirror_pod_with`: `automountServiceAccountToken: false`; test
 `a_mirror_pod_takes_no_service_account_token`). sc-build passed (sc-build-ad556c9dad: workspace build, 847 kubelet unit ok;
 clippy's note at mirror.rs:389 is older code). Stage build 248e1b6c588d. Filed rustkube#402 (admission skips no mirror pod).
 Re-shipped `--commit 2845af6`, same proof; it is checked on an install whose release carries 2845af6.
-### Blocked: #429 (P3), attach to a tty/stdin container after a kubelet restart
+### (history) Blocked: #429 (P3), attach to a tty/stdin container after a kubelet restart
 2026-11-20. Needs the engine to keep a deposited fd across the client's detach and hand it back: none exists (ABI.md,
 deposits close when the client goes). Filed stormpump#260 (kept deposits + DEPOSIT_TAKE). Held `--after stormpump#260`.
 Resume: bump stormpump; at start_container deposit the console master / stdin writer as kept `console/<id>`; on adopt
