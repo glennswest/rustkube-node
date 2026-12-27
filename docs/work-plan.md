@@ -4,6 +4,15 @@ Moved out of CLAUDE.md on 2026-11-12: at 273 KB it filled the session's context 
 
 ## Work plan
 
+### In progress: #495 (P2), `medium` passes with no claim made; pvetest nodes have no room for 1Mi
+2026-12-26. Found, from the runs' own refusals (every node is off): `ironprom-data` is 47Gi of a 61Gi slab (67 of 85 on pvetest3), as
+ironprom#64's cap is the physically free space while the kubelet charges a volume in full (#108); then 5Gi `perf-*` VM disks the install
+leaves (stormcentral#1555, evidence added). The policy stands: no owner question. Without ironprom's 47Gi, ~1.3Gi is left, the 1Gi earlier runs had.
+1. [x] Filed ironprom#95 (cap by what can be promised, and a share of the slab).
+2. [x] `test/src/medium.rs`: `pvc-room` fails below the smallest class; size and overcommit cases skip, no claim made.
+3. [x] `capacity.rs`: the refusal sums the volumes it does not name.
+4. [ ] One sc-build, then close. Room on the nodes is ironprom#95's and stormcentral#1555's; #469 waits on ironprom#95 too.
+
 ### Done (sc-build-b3445c14f0 at 7904f2d): #487 (P2), a claim with no run in docs/event-driven-design.md
 2026-12-27. Each statement of the paragraph checked against `workload.rs` and its tests. All held but one: `Dependency::Driver` is put in
 the index and never woken by (`kubelet.rs` wakes every Pod when a driver registers), so the text says that. The sweep's own patterns

@@ -38,6 +38,13 @@
 //! held a slot for 20 minutes per such case, and the 1Ti mint, behind the
 //! larger ones, began 20 minutes into the run (#209).
 //!
+//! **No room at all** (`pvc-room`, #495). Such a refusal says something only
+//! about a class that is too large for a node that takes smaller ones. A node
+//! whose published maximum is below the smallest class can give nobody a
+//! claim: `pvc-room` fails with that maximum and the kubelet's own reason (a
+//! 1Mi claim's, for a pod past the scheduler), and the size cases and
+//! `pvc-overcommit-refused` are skips, never passes.
+//!
 //! **Overcommit refused** (#62): the test node's published CSIStorageCapacity
 //! (`kube-system/stormblock-<node>`) says the largest class that still fits;
 //! a claim one class above it, for a pod pinned to that node, must wait with
@@ -160,7 +167,20 @@ pub async fn run(env: Arc<Env>, api: Api, r: &mut Report, pod_cases: PodCases) {
     // 30 minutes, and it should not wait behind the small classes.
     let gate = Arc::new(tokio::sync::Semaphore::new(SIZE_CASES_AT_ONCE));
     let max = Arc::new(node_max(&env, &api).await);
+    let full = no_room(&max);
+    let t = Instant::now();
+    let o = match (&full, max.as_ref()) {
+        (Some(why), _) => room_refused(&env, &api, why).await,
+        (None, Ok((q, _))) => Outcome::Pass(format!("the node publishes maximumVolumeSize {q}")),
+        (None, Err(e)) => Outcome::Skip(format!("not known, so every size is tried: {e}")),
+    };
+    r.record("pvc-room", o, t.elapsed().as_millis(), None);
     let mut ordered: Vec<(usize, Case)> = cases().into_iter().enumerate().collect();
+    if let Some(why) = &full {
+        for (_, c) in ordered.drain(..) {
+            r.record(&format!("pvc-size-{}", c.name), Outcome::Skip(format!("no claim made: {why} (pvc-room)")), 0, None);
+        }
+    }
     ordered.sort_by_key(|(_, c)| std::cmp::Reverse(api::quantity_bytes(&c.request).unwrap_or(0)));
     let mut tasks = Vec::new();
     for (i, c) in ordered {
@@ -198,7 +218,10 @@ pub async fn run(env: Arc<Env>, api: Api, r: &mut Report, pod_cases: PodCases) {
         }
     }
     let t = Instant::now();
-    let o = overcommit_refused(&env, &api).await;
+    let o = match &full {
+        Some(why) => Outcome::Skip(format!("a refusal would prove nothing: {why} (pvc-room)")),
+        None => overcommit_refused(&env, &api).await,
+    };
     r.record("pvc-overcommit-refused", o, t.elapsed().as_millis(), None);
     // The node's own volumes (#59): complete pairs, and a deleted claim back.
     let t = Instant::now();
@@ -237,6 +260,24 @@ async fn node_max(env: &Env, api: &Api) -> Result<(String, u64), String> {
     let q = s(&cap, "/maximumVolumeSize").to_string();
     let b = api::quantity_bytes(&q).ok_or_else(|| format!("maximumVolumeSize {q:?} is not a quantity"))?;
     Ok((q, b))
+}
+
+/// Why no claim at all fits on the test node: its published maximum is below
+/// the smallest class (#495). `None` when one fits, or when it is not known.
+pub fn no_room(max: &Result<(String, u64), String>) -> Option<String> {
+    let (q, max) = max.as_ref().ok()?;
+    let (smallest, bytes) = LADDER[0];
+    (*max < bytes).then(|| format!("the node's maximumVolumeSize is {q}, below the smallest class {smallest}"))
+}
+
+/// `pvc-room` on a node with no room: always a failure, with the kubelet's own
+/// reason, which names what fills the node.
+async fn room_refused(env: &Env, api: &Api, why: &str) -> Outcome {
+    match refused(env, api, "sz-room", LADDER[0].0, &ROOM[..1], false, Pin::Node).await {
+        Outcome::Pass(said) => Outcome::Fail(format!("{why}, so nobody can have a claim here: {said}")),
+        Outcome::Fail(e) => Outcome::Fail(format!("{why}, and its kubelet did not refuse a claim for room: {e}")),
+        other => other,
+    }
 }
 
 /// Why `c` cannot fit on the test node (its class is above the published
@@ -349,7 +390,14 @@ async fn overcommit_refused(env: &Env, api: &Api) -> Outcome {
         Ok(None) => return Outcome::Fail(format!("node {} publishes no CSIStorageCapacity ({path})", env.node_name)),
         Err(e) => return Outcome::Infra(e),
     };
-    let max = api::quantity_bytes(s(&cap, "/maximumVolumeSize")).unwrap_or(0);
+    let q = s(&cap, "/maximumVolumeSize").to_string();
+    let Some(max) = api::quantity_bytes(&q) else {
+        return Outcome::Fail(format!("maximumVolumeSize {q:?} is not a quantity"));
+    };
+    // The room can go during the run: a refusal is then no proof either (#495).
+    if let Some(why) = no_room(&Ok((q, max))) {
+        return Outcome::Fail(format!("{why}, though it had room when the run began"));
+    }
     let all: Vec<(&str, u64)> = LADDER.to_vec();
     let Some((request, _)) = all.iter().find(|(_, b)| *b > max) else {
         return Outcome::Skip(format!("node {} can still take the largest class (maximumVolumeSize {max})", env.node_name));
@@ -462,6 +510,18 @@ mod tests {
         assert!(too_large(&case("1Pi", true), &max).is_some());
         // Not known: every case runs as a size case.
         assert!(too_large(&case("1Pi", true), &Err("none".into())).is_none());
+    }
+
+    /// #495: pvetest1-3 published 0, and every size case passed as a refusal.
+    #[test]
+    fn a_node_that_takes_no_claim_is_not_a_refusal_check() {
+        let max = |q: &str| Ok((q.to_string(), api::quantity_bytes(q).unwrap()));
+        let why = no_room(&max("0")).unwrap();
+        assert!(why.contains("maximumVolumeSize is 0") && why.contains("1Mi"), "{why}");
+        assert!(no_room(&max("512Ki")).is_some());
+        assert!(no_room(&max("1Mi")).is_none(), "the smallest class fits");
+        assert!(no_room(&max("1Gi")).is_none());
+        assert!(no_room(&Err("none".into())).is_none(), "not known: every case runs");
     }
 
     #[test]

@@ -728,7 +728,7 @@ clones keep the class size, and the overcommit ratio is 1.0:
 - **Refused at provision** too (static pods and `spec.nodeName` pods meet no
   scheduler): a new volume whose class does not fit leaves the pod waiting with
   `not enough room on this node's data slabs for the <class> class …`, the
-  numbers and the five volumes that commit the most, and nothing is made. The check and the create are serialized. An
+  numbers, the five volumes that commit the most and the sum of the rest, and nothing is made. The check and the create are serialized. An
   engine with no slab API is not checked.
 - **Alert:** gauges `kubelet_stormblock_data_bytes{kind}` and
   `kubelet_stormblock_data_used_percent`; past `--storage-alert-percent` (85)
@@ -1659,6 +1659,8 @@ kubelet is under test, not the scheduler.
     class), plus a 1Mi one with its device at `/block/xvda`, outside `/dev`.
     The cases run three at a time, largest first. `pvc-size-block-1mi` needs
     stormpump#222's fix (12.64 on). A class above the node's `maximumVolumeSize` is checked as a refusal.
+  - `pvc-room` (#495): a node whose `maximumVolumeSize` is below 1Mi can give nobody a claim. The case fails with
+    that figure and the kubelet's reason, and the size and overcommit cases are skips. They used to pass, as refusals.
   - For each one, a pod writes and reads back 64 KiB and checks that `df` is
     within the class the request rounds to. The test then checks that the claim
     is Bound with that class as its status capacity, and deletes the pod and

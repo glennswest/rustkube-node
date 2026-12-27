@@ -2,6 +2,8 @@
 
 ## 2026-12-27
 
+- **test:** `medium` no longer passes on a node that can give nobody a claim (#495). In December's four completed nightly runs the node published `maximumVolumeSize 0`, and 26 size cases passed as refusals with no claim made. The new `pvc-room` case fails there with the kubelet's own reason, and the size and overcommit cases are skips. What filled the nodes is mostly `ironprom-data`, which grows to nearly the whole data slab (ironprom#95), then the install probes' VM disks (stormcentral#1555).
+- **feat:** A claim refused for room says how much the volumes it does not name add up to (`; 9 more 37Gi`), after the five largest (#495).
 - **docs:** `docs/event-driven-design.md` says what the workload executor does and names the build that tested it (#487). It had said a CSI driver's registration wakes only the Pods that use the driver; it wakes every Pod. Two stale lines beside it are corrected: the worker count, and observation deadlines as still pending.
 - **docs:** The README no longer states how long a 1 PiB ext4 template takes to format (#486). The numbers were measured on emulated drives in a build VM, with no run named; the README links stormblock's report instead. The time of an Event POST, also with no run named, is gone too.
 - **test:** The nightly `medium` suite runs the golden version cases (#86): `nextnfs:<sha12>` not in the release runs on its own template, the release's tag on the pallet, and the version again with no fetch. They ran on request only, and every request so far met a machine that was down or on no passed release, so the feature has not been seen on a node yet.

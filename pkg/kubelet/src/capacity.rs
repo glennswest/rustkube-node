@@ -70,6 +70,8 @@ pub struct Capacity {
     /// The volumes that commit the most, largest first (name, bytes charged):
     /// a refusal names them, so what fills the node is in the claim's events.
     pub largest: Vec<(String, u64)>,
+    /// How many volumes `committed` is the sum of.
+    pub charged: usize,
 }
 
 /// How many of the largest committed volumes a refusal names.
@@ -115,11 +117,12 @@ impl Capacity {
             .collect();
         let committed: u64 = charged.iter().map(|(_, b)| b).sum();
         charged.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let count = charged.len();
         charged.truncate(NAMED);
         let reserve = (total as f64 * policy.reserve_percent.clamp(0.0, 100.0) / 100.0) as u64;
         let allowed = (total as f64 * policy.overcommit.max(0.0)) as u64;
         let available = allowed.saturating_sub(committed).min(free).saturating_sub(reserve);
-        Capacity { total, free, committed, reserve, available, largest: charged }
+        Capacity { total, free, committed, reserve, available, largest: charged, charged: count }
     }
 
     /// The largest size class a new claim can have here, if any.
@@ -159,13 +162,22 @@ impl Capacity {
         })
     }
 
-    /// `; largest: a 4Gi, b 1Gi`, or nothing when nothing is committed.
+    /// `; largest: a 4Gi, b 1Gi; 3 more 2Gi`, or nothing when nothing is
+    /// committed. The rest is counted so that the named ones are not taken for
+    /// the whole (#495: five names, and a third of what filled the node unsaid).
     fn named(&self) -> String {
         if self.largest.is_empty() {
             return String::new();
         }
         let list: Vec<String> = self.largest.iter().map(|(n, b)| format!("{n} {}", q(*b))).collect();
-        format!("; largest: {}", list.join(", "))
+        let more = match self.charged.saturating_sub(self.largest.len()) {
+            0 => String::new(),
+            n => {
+                let named: u64 = self.largest.iter().map(|(_, b)| b).sum();
+                format!("; {n} more {}", q(self.committed.saturating_sub(named)))
+            }
+        };
+        format!("; largest: {}{more}", list.join(", "))
     }
 }
 
@@ -449,6 +461,27 @@ mod tests {
         assert!(why.ends_with("; largest: kubelet-data-pvetest1 4Gi, system-data-pvetest1 4Gi, pod-logs-pvetest1 2Gi"), "{why}");
         // At most five named.
         let many: Vec<Value> = (0..8).map(|i| vol(&format!("pvc-{i}"), "data", GI, false)).collect();
-        assert_eq!(Capacity::of(&slabs, &many, &Policy::default()).largest.len(), 5);
+        let c = Capacity::of(&slabs, &many, &Policy::default());
+        assert_eq!((c.largest.len(), c.charged), (5, 8));
+        let why = c.refusal("1T", TI, &Policy::default()).unwrap();
+        assert!(why.ends_with(", pvc-4 1Gi; 3 more 3Gi"), "{why}");
+    }
+
+    /// #495: pvetest1 in run 4f0f3cc362. ironprom's volume had grown to 47Gi
+    /// of a 61Gi slab, and the probes' VM disks were still there: nothing is
+    /// left for the smallest class, and the refusal adds up to all of it.
+    #[test]
+    fn a_node_promised_past_its_slab_takes_no_claim_and_says_what_fills_it() {
+        const MI: u64 = 1 << 20;
+        let slabs = [slab("data", 61_362 * MI, 49_832 * MI)];
+        let mut vols = vec![vol("ironprom-data", "data", 47 * GI, false)];
+        vols.extend((0..5).map(|i| vol(&format!("perf-{i}.v.root"), "data", 5 * GI, false)));
+        vols.extend((0..8).map(|i| vol(&format!("svc-{i}"), "data", 4 * GI, false)));
+        let c = Capacity::of(&slabs, &vols, &Policy::default());
+        assert_eq!((c.available, c.largest_class()), (0, None));
+        assert_eq!(object("n1", &c)["maximumVolumeSize"], "0");
+        let why = c.refusal("1M", MI, &Policy::default()).unwrap();
+        assert!(why.contains("largest: ironprom-data 47Gi, perf-0.v.root 5Gi"), "{why}");
+        assert!(why.ends_with("; 9 more 37Gi"), "{why}");
     }
 }
