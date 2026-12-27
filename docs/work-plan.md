@@ -4,7 +4,7 @@ Moved out of CLAUDE.md on 2026-11-12: at 273 KB it filled the session's context 
 
 ## Work plan
 
-### In progress: #492 (P1), NVMe/TCP attaches use the host's DH-HMAC-CHAP secret and TLS key (stormblock#822); with #341
+### Parked after stormvm#165: #492 (P1), NVMe/TCP attaches use the host's DH-HMAC-CHAP secret and TLS key (stormblock#822); with #341
 2026-12-26. Who connects over NVMe/TCP for this repo (every `/attach` in it asks for ublk; no `nvme connect`, no `/exports`):
 1. [x] `StormpumpImages::demand`'s registry clone: exported to this node's NQN, never connected, deleted at once. Asking for keys
    there would lock the NQN to keys nobody holds. So: `GET /v1/goldens/{image}?demand=true` (#341), no clone, no host, no keys.
@@ -16,6 +16,10 @@ Moved out of CLAUDE.md on 2026-11-12: at 273 KB it filled the session's context 
    the bump adds a test here that no `DHHC-1:`/`NVMeTLSkey-1:` reaches a status.
 Then: a node run (a pull of an image the node lacks; a backup to a store; `GET /api/v1/nvme-hosts` `unprotected` lists no host
 of this repo) on a release with stormblock ⊇ 21518b39.
+Steps 1 and 2: 62b5be7, 3ed0266. sc-build passed at 3ed0266 (VM sc-build-80fa376baa: 854 kubelet tests, every other suite, clippy
+`-D warnings`, stub check). No image requested yet: once, with the stormvm bump. Not run on a node.
+Resume when stormvm#165 closes: bump every stormvm crate, the no-key-in-status test, README/status.md's backup lines, one sc-build,
+the stage, the node run; then close #492 and #341.
 
 ### Parked after a passed pve install: #436 (P2) + #474 + #468 (#472 closed), stormvm 319333d → 83a3f9a (60 commits, 17 fixes), with the disk-name change
 2026-11-27. The pin is 319333d (the issue's ac884c7 text is stale). stormvm main changes VM disk names `<ns>.<vm>-<disk>` →
