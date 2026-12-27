@@ -4,6 +4,11 @@ Moved out of CLAUDE.md on 2026-11-12: at 273 KB it filled the session's context 
 
 ## Work plan
 
+### Built, closing on its sc-build: #487 (P2), a claim with no run in docs/event-driven-design.md
+2026-12-27. Each statement of the paragraph checked against `workload.rs` and its tests. All held but one: `Dependency::Driver` is put in
+the index and never woken by (`kubelet.rs` wakes every Pod when a driver registers), so the text says that. The sweep's own patterns
+(stormcentral `src/stubs.rs`), run over every tracked `*.md`, find nothing else here outside the files it skips.
+
 ### Done: #486 (P2), the README's 1 PiB format time named no run
 2026-12-27. The numbers (1016 s, 1.6 GiB, 264 s) are stormblock#289's, from `ci-emulated-pib-verify.sh` on emulated drives in a build VM:
 not real hardware, no run id. Taken out of README and `storage.rs`; the README links the report. No node figure can replace them: in the

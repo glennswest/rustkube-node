@@ -169,11 +169,15 @@ handle until teardown. Legacy registrations without an engine handle cannot
 prove exit merely from an unavailable control socket; cleanup remains pending.
 Pod deletion acknowledgement uses DeleteOptions UID preconditions.
 
-The common executor now supports independent authoritative source snapshots,
-so static-manifest replacement cannot imply API Pod deletion. Its inverse
-claim/image/driver indexes target dependent UIDs, and status-only updates do
-not enqueue runtime work. Recovery seeding retains all observed holders and
-never downgrades an exclusive reservation. Both adapters are wired.
+The common executor keeps one snapshot per authoritative source (`api-pods`,
+`static`, `api-vmis`), so replacing the static manifests never deletes an API
+Pod. An API change to a claim, or a finished image pull, wakes only the UIDs
+that use it; a CSI driver's registration wakes every Pod, and a finished volume
+mint every Pod and VMI. A status-only update enqueues no runtime work.
+Recovery seeding keeps every observed holder and never downgrades an exclusive
+reservation. Pods and VMIs both run through it. The source, claim, status and
+seeding rules are `workload.rs`'s unit tests, passed in sc-build-2f312ec1b9
+(0949ead); that is a build VM, not a node.
 
 Adapter checkpoint (#100): Pod and VMI producers publish snapshots to one
 executor (eight workers then; `--pod-workers` since #138). UID work owns name/claim reservations until confirmed
@@ -184,7 +188,7 @@ Pods without claims can bootstrap during an API outage. An intent change queues
 a follow-up instead of aborting a runtime RPC; spawned operations retain their
 state even if the supervisor future is dropped. Pod start records the sandbox
 and each container before proceeding, so failed starts clean up before retry.
-Per-UID observation deadlines remain pending #101. Adapter unit and integration
+Per-UID observation deadlines came with #101 (below). Adapter unit and integration
 tests passed on dev; these are not live-node performance measurements or proof
 of completion of the entire cancellation acceptance matrix.
 
@@ -196,7 +200,7 @@ remain retryable. Deletion during a side effect waits for its completion before
 the UID's cleanup pass; the same-name successor remains admission-blocked.
 
 Image waiting is a separate stage: up to four pulls run concurrently outside
-the eight runtime workers. Concurrent requests for the same image/policy share
+the workload workers. Concurrent requests for the same image/policy share
 a pull, while each startup retains its result. Later Always requests resolve
 the tag again. Completion wakes the inverse image index. Claim reclamation
 reserves exclusively in the admission table before checking holders/deleting,
