@@ -2904,7 +2904,7 @@ pub struct StormpumpImages {
     registry: String,
     http: reqwest::Client,
     /// The engine's token, sent as `Bearer` (#167, stormblock-registry#55):
-    /// the registry takes it as admin, which `/v1/clones` needs. Read at each
+    /// the registry takes it as admin. Read at each
     /// request, so a token the engine mints or rotates after start is used.
     token: crate::engine::TokenSource,
     /// image ref -> the reference a container is created from
@@ -2918,9 +2918,6 @@ pub struct StormpumpImages {
     /// The release manifest's text, when given rather than read from the
     /// node (`RELEASE_MANIFESTS`): for tests of golden versions (#86).
     release_manifest: Option<String>,
-    /// This node's NVMe host NQN (#236), sent as `host_nqn` on a clone
-    /// request so the clone's export admits this host alone (stormblock#212).
-    host_nqn: Option<String>,
     /// The node's engine, for goldens a list names and nothing mounted (#294).
     roots: Option<Arc<crate::container_roots::Roots>>,
 }
@@ -3001,6 +2998,10 @@ fn file_in_root(root: &std::path::Path, path: &str) -> bool {
 /// How long the registry is given to answer for an image's config (#98).
 const CONFIG_LOOKUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// How long the registry is given to answer a demand (#341): longer than it
+/// waits itself for the fetch (`SBREGISTRY_DEMAND_WAIT_SECS`, 45 s).
+const DEMAND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// Where the engine mounts a claim's block device for its pods to bind.
 const PVC_ROOT: &str = "/run/stormpump/pvc";
 
@@ -3027,7 +3028,6 @@ impl StormpumpImages {
             pulled: Mutex::new(HashMap::new()),
             configs: Arc::default(),
             release_manifest: None,
-            host_nqn: node_host_nqn(),
             roots: None,
         }
     }
@@ -3063,12 +3063,6 @@ impl StormpumpImages {
     /// this engine. The runtime clones each container's root with the same one.
     pub fn with_roots(mut self, roots: Arc<crate::container_roots::Roots>) -> StormpumpImages {
         self.roots = Some(roots);
-        self
-    }
-
-    /// Ask for clones as this host (#236), not the node's own NQN: for tests.
-    pub fn with_host_nqn(mut self, nqn: Option<String>) -> StormpumpImages {
-        self.host_nqn = nqn;
         self
     }
 
@@ -3118,41 +3112,42 @@ impl StormpumpImages {
         self.configs.put(root, image, config);
     }
 
-    /// Ask sbregistry's cluster for a golden this node has none of (#79), by
-    /// the clone route, the one that starts the fetch. `Err` is the pull's
-    /// failure with the registry's words; `Ok(Some(record))` the golden that
-    /// turned ready meanwhile, its stray clone deleted.
-    async fn demand(&self, image: &str) -> Result<Option<serde_json::Value>, String> {
-        let url = format!("{}/v1/clones", self.registry.trim_end_matches('/'));
+    /// Ask sbregistry's cluster for a golden this node has none of (#79):
+    /// `GET /v1/goldens/{image}?demand=true` (#341). The registry fetches the
+    /// image from a peer or forge, makes its golden here and answers its
+    /// record. `Err` is the pull's failure with the registry's words.
+    ///
+    /// It mints no clone, so nothing is served over NVMe/TCP and no host is
+    /// named (#492): the clone route exported each clone to this node's NQN,
+    /// which nothing here connected with, and host keys asked for there would
+    /// have been held by nobody while the engine refused this host without.
+    ///
+    /// Sent once: the registry has already waited for the fetch when it says
+    /// 503, and the pull back-off asks again.
+    async fn demand(&self, image: &str) -> Result<serde_json::Value, String> {
+        let mut url = reqwest::Url::parse(&self.registry).map_err(|e| format!("registry {}: {e}", self.registry))?;
+        if let Ok(mut path) = url.path_segments_mut() {
+            path.pop_if_empty().extend(["v1", "goldens", image]);
+        }
+        url.query_pairs_mut().append_pair("demand", "true");
         let resp = self
-            .request(reqwest::Method::POST, &url)
-            .json(&clone_request(image, self.host_nqn.as_deref()))
-            .send_retrying(retry::Policy::REGISTRY)
+            .request(reqwest::Method::GET, url.clone())
+            .timeout(DEMAND_TIMEOUT)
+            .send_retrying(retry::Policy { attempts: 1, ..retry::Policy::REGISTRY })
             .await
             .map_err(|e| format!("registry {url} did not answer for {image}: {e}"))?;
         let status = resp.status();
-        let text = resp.text().await.unwrap_or_default();
+        let text = resp.text().await.map_err(|e| format!("registry {url}: its answer for {image} was cut short: {e}"))?;
         let answer: serde_json::Value = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
         if !status.is_success() {
-            let said = answer["error"].as_str().map(str::to_string).unwrap_or_else(|| text.chars().take(300).collect());
+            let mut said = answer["error"].as_str().map(str::to_string).unwrap_or_else(|| text.chars().take(300).collect());
+            // It arrived and its golden could not be made here: say why.
+            if let Some(why) = answer["build"]["reason"].as_str().filter(|w| !w.is_empty()) {
+                said = format!("{said}: its build failed: {why}");
+            }
             return Err(format!("{image} is not on this node ({status}): {said}"));
         }
-        // Ready in the meantime: the clone is not wanted (#104).
-        if let Some(id) = answer["id"].as_str() {
-            let gone = self.request(reqwest::Method::DELETE, format!("{url}/{id}")).send_retrying(retry::Policy::REGISTRY).await;
-            if !matches!(gone, Ok(ref r) if r.status().is_success() || r.status().as_u16() == 404) {
-                tracing::warn!(image = %image, clone = %id, "a registry clone minted by the demand was not deleted (the registry reaps it)");
-            }
-        }
-        let mut again = reqwest::Url::parse(&self.registry).map_err(|e| format!("registry: {e}"))?;
-        if let Ok(mut path) = again.path_segments_mut() {
-            path.pop_if_empty().extend(["v1", "goldens", image]);
-        }
-        let record = match self.request(reqwest::Method::GET, again).send_retrying(retry::Policy::REGISTRY).await {
-            Ok(r) if r.status().is_success() => r.json().await.ok(),
-            _ => None,
-        };
-        Ok(record)
+        Ok(answer)
     }
 
     pub fn registry(&self) -> &str {
@@ -3247,13 +3242,11 @@ impl ImageService for StormpumpImages {
     ///    the fstemplate it sealed in this node's engine: `template:<name>`.
     ///    A golden still building or failed is a pull that failed for now,
     ///    with the registry's answer (ErrImagePull, then back-off).
-    /// 4. **Not on this node** (404): the cluster is asked for it (#79). Only
-    ///    the clone route starts sbregistry's cluster fetch, so it is posted
-    ///    as the demand: 503 "fetching it from the cluster" or 404 "push it"
-    ///    is the pull's failure, retried on the back-off. A clone it minted
-    ///    because the golden turned ready meanwhile is deleted at once: the
-    ///    container's root is its own clone, never the registry's
-    ///    (stormblock-registry#98 asks for a demand that mints nothing).
+    /// 4. **Not on this node** (404): the cluster is asked for it (#79) with
+    ///    `?demand=true` (#341), which waits for the golden to be made here:
+    ///    503 "fetching it from the cluster" or 404 "push it" is the pull's
+    ///    failure, retried on the back-off. No clone is minted: the
+    ///    container's root is its own clone, never the registry's.
     async fn pull_image(&self, image: &str) -> Result<String, CriError> {
         // A node service's mirror image names something PID 1 runs (#249):
         // the kubelet never starts one, and nothing resolves it.
@@ -3382,11 +3375,7 @@ impl StormpumpImages {
         let mut text = resp.text().await.unwrap_or_default();
         let mut record: serde_json::Value = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
         if status == reqwest::StatusCode::NOT_FOUND {
-            match self.demand(image).await {
-                Ok(Some(found)) => record = found,
-                Ok(None) => {}
-                Err(why) => return Err(CriError::ImagePull(why)),
-            }
+            record = self.demand(image).await.map_err(CriError::ImagePull)?;
             text = record.to_string();
         }
         let reference = golden_reference(&record).ok_or_else(|| {
@@ -3426,8 +3415,8 @@ fn may_send_token(url: &str) -> bool {
 /// own (`/hostroot`) first, then its own view.
 pub const HOST_NQN_FILES: [&str; 2] = ["/hostroot/etc/nvme/hostnqn", "/etc/nvme/hostnqn"];
 
-/// This node's NVMe host NQN, if it has one (#236): the first readable
-/// `nqn.`… line of [`HOST_NQN_FILES`].
+/// This node's NVMe host NQN, if it has one: the first readable `nqn.`… line
+/// of [`HOST_NQN_FILES`]. Who a mirrored disk is served to (#404).
 pub(crate) fn node_host_nqn() -> Option<String> {
     HOST_NQN_FILES.iter().find_map(|p| host_nqn_in(&std::fs::read_to_string(p).ok()?))
 }
@@ -3435,18 +3424,6 @@ pub(crate) fn node_host_nqn() -> Option<String> {
 /// The NQN in a `hostnqn` file's text.
 fn host_nqn_in(text: &str) -> Option<String> {
     text.lines().map(str::trim).find(|l| l.starts_with("nqn.")).map(str::to_string)
-}
-
-/// A clone request to sbregistry (#236): `host_nqn` when the node has one,
-/// so the clone's export admits this host alone (stormblock-registry#102,
-/// stormblock#212). Without it the engine admits any host while
-/// `allow_any_host` is on, its default.
-fn clone_request(golden: &str, host_nqn: Option<&str>) -> serde_json::Value {
-    let mut body = serde_json::json!({ "golden": golden });
-    if let Some(n) = host_nqn {
-        body["host_nqn"] = serde_json::json!(n);
-    }
-    body
 }
 
 /// The reference a container is created from, for a registry golden record
@@ -4362,107 +4339,56 @@ mod tests {
         );
     }
 
-    /// A fake sbregistry: clones by id, with the list filter, mint and bind
-    /// (#143). `refuse_bind` makes a bind answer 500; `refuse_list` the list.
+    /// A fake sbregistry: golden records, and the demand (#341). It has no
+    /// clone route: the kubelet asks it for no clone.
     #[derive(Default)]
     struct FakeRegistry {
-        clones: Vec<serde_json::Value>,
-        minted: usize,
-        refuse_bind: bool,
-        refuse_list: bool,
         /// Golden records asked for, by name as the registry decoded it (#98).
         golden_lookups: Vec<String>,
-        /// A golden that became ready while the demand was posted (#79).
-        arrived: bool,
-        /// Clones deleted.
-        deleted: Vec<String>,
-        /// Every clone request's body (#236).
-        clone_bodies: Vec<serde_json::Value>,
+        /// Those asked for with `?demand=true`.
+        demands: Vec<String>,
+        /// Every other request, `METHOD path`.
+        others: Vec<String>,
     }
 
     async fn fake_registry() -> (String, Arc<std::sync::Mutex<FakeRegistry>>) {
         use axum::extract::{Path, Query, State};
-        use axum::http::StatusCode;
+        use axum::http::{Method, StatusCode, Uri};
         use axum::Json;
         type S = Arc<std::sync::Mutex<FakeRegistry>>;
         let state: S = Default::default();
         let app = axum::Router::new()
-            .route(
-                "/v1/clones",
-                axum::routing::get(
-                    |State(s): State<S>, Query(q): Query<HashMap<String, String>>| async move {
-                        let r = s.lock().unwrap();
-                        if r.refuse_list {
-                            return Err(StatusCode::SERVICE_UNAVAILABLE);
-                        }
-                        Ok(Json(serde_json::Value::Array(
-                            r.clones
-                                .iter()
-                                .filter(|c| q.get("consumer").is_none_or(|w| c["consumer"] == **w))
-                                .filter(|c| q.get("state").is_none_or(|w| c["state"] == **w))
-                                .cloned()
-                                .collect(),
-                        )))
-                    },
-                )
-                .post(|State(s): State<S>, Json(b): Json<serde_json::Value>| async move {
-                    let mut r = s.lock().unwrap();
-                    r.clone_bodies.push(b.clone());
-                    // The cluster demand (#79): elsewhere in the cluster, or nowhere.
-                    match b["golden"].as_str() {
-                        Some("quay.io/a/elsewhere:1") => return Err((StatusCode::SERVICE_UNAVAILABLE, Json(serde_json::json!({
-                            "error": "quay.io/a/elsewhere:1 is not on this node: fetching it from the cluster (job j1, queued); retry shortly"})))),
-                        Some("quay.io/a/nonesuch:1") => return Err((StatusCode::NOT_FOUND, Json(serde_json::json!({
-                            "error": "no ready golden quay.io/a/nonesuch:1 — push the image, or POST /v1/goldens to build it"})))),
-                        Some("quay.io/a/arrived:1") => r.arrived = true,
-                        // #86: a version the node does not hold yet: fetched from forge.
-                        Some("registry/nextnfs:5555cccc6666") => return Err((StatusCode::SERVICE_UNAVAILABLE, Json(serde_json::json!({
-                            "error": "registry/nextnfs:5555cccc6666 is not on this node: fetching it from forge (job j2, queued); retry shortly"})))),
-                        _ => {}
-                    }
-                    r.minted += 1;
-                    let n = r.minted;
-                    let c = serde_json::json!({
-                        "id": format!("c{n}"), "volume_name": format!("img-clone-{n}"),
-                        "state": "claimed",
-                    });
-                    r.clones.push(c.clone());
-                    Ok(Json(c))
-                }),
-            )
-            .route(
-                "/v1/clones/{id}",
-                axum::routing::delete(|State(s): State<S>, Path(id): Path<String>| async move {
-                    s.lock().unwrap().deleted.push(id);
-                    Json(serde_json::json!({}))
-                }),
-            )
-            .route(
-                "/v1/clones/{id}/bind",
-                axum::routing::post(
-                    |State(s): State<S>, Path(id): Path<String>, Json(b): Json<serde_json::Value>| async move {
-                        let mut r = s.lock().unwrap();
-                        if r.refuse_bind {
-                            return Err((StatusCode::INTERNAL_SERVER_ERROR, "state not saved".to_string()));
-                        }
-                        let c = r.clones.iter_mut().find(|c| c["id"] == *id)
-                            .ok_or((StatusCode::NOT_FOUND, format!("no clone {id}")))?;
-                        c["consumer"] = b["consumer"].clone();
-                        c["state"] = "bound".into();
-                        Ok(Json(c.clone()))
-                    },
-                ),
-            )
             // A golden record (#98): only the coredns image has a config.
             .route(
                 "/v1/goldens/{name}",
-                axum::routing::get(|State(s): State<S>, Path(name): Path<String>| async move {
-                    s.lock().unwrap().golden_lookups.push(name.clone());
+                axum::routing::get(|State(s): State<S>, Path(name): Path<String>, Query(q): Query<HashMap<String, String>>| async move {
+                    let demand = q.get("demand").is_some_and(|d| d == "true");
+                    if demand {
+                        s.lock().unwrap().demands.push(name.clone());
+                        // The registry's answers to a demand (#79): fetched
+                        // from the cluster or forge, or nowhere to be had.
+                        let refusal = |code: StatusCode, why: &str| Err((code, serde_json::json!({ "error": why }).to_string()));
+                        match name.as_str() {
+                            "quay.io/a/elsewhere:1" => return refusal(StatusCode::SERVICE_UNAVAILABLE,
+                                "quay.io/a/elsewhere:1 is not on this node: fetching it from the cluster (job j1, queued); retry shortly"),
+                            "quay.io/a/nonesuch:1" => return refusal(StatusCode::NOT_FOUND,
+                                "no ready golden quay.io/a/nonesuch:1 — push the image, or POST /v1/goldens to build it"),
+                            "quay.io/a/unbuildable:1" => return Err((StatusCode::NOT_FOUND, serde_json::json!({
+                                "error": "no golden quay.io/a/unbuildable:1",
+                                "build": {"status": "failed", "reason": "layer 2 is not a tar"}}).to_string())),
+                            // #86: a version the node does not hold yet.
+                            "registry/nextnfs:5555cccc6666" => return refusal(StatusCode::SERVICE_UNAVAILABLE,
+                                "registry/nextnfs:5555cccc6666 is not on this node: fetching it from forge (job j2, queued); retry shortly"),
+                            _ => {}
+                        }
+                    } else {
+                        s.lock().unwrap().golden_lookups.push(name.clone());
+                    }
                     if name == "registry.k8s.io/coredns/coredns:v1.11.1" {
                         Ok(Json(serde_json::json!({"name": name, "status": "ready",
                             "template_name": "sbr-coredns-1", "config": {
                             "Entrypoint": ["/coredns"], "User": "65532:65532", "WorkingDir": "/"}})))
-                    } else if name == "quay.io/a/arrived:1" && s.lock().unwrap().arrived {
+                    } else if name == "quay.io/a/arrived:1" && demand {
                         Ok(Json(serde_json::json!({"name": name, "status": "ready", "template_name": "sbr-arrived-1"})))
                     } else if name == "registry/nextnfs:3333bbbb4444" {
                         // #86: a version this node holds now (fetched from forge).
@@ -4474,6 +4400,10 @@ mod tests {
                     }
                 }),
             )
+            .fallback(|State(s): State<S>, m: Method, uri: Uri| async move {
+                s.lock().unwrap().others.push(format!("{m} {uri}"));
+                StatusCode::NOT_FOUND
+            })
             .with_state(state.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
@@ -4517,27 +4447,10 @@ mod tests {
         f
     }
 
-    /// #236, end to end: the demand a pull posts names this host.
-    #[tokio::test]
-    async fn the_demand_names_this_host() {
-        let (url, reg) = fake_registry().await;
-        let n = "nqn.2014-08.org.nvmexpress:uuid:3f1c0a5e-1111-2222-3333-444455556666";
-        let img = StormpumpImages::new(&url).with_host_nqn(Some(n.into()));
-        assert!(img.pull_image("quay.io/a/elsewhere:1").await.is_err(), "fetched from the cluster: retried");
-        let bodies = reg.lock().unwrap().clone_bodies.clone();
-        assert_eq!(bodies.last().unwrap()["host_nqn"], n);
-        let img = StormpumpImages::new(&url).with_host_nqn(None);
-        let _ = img.pull_image("quay.io/a/elsewhere:1").await;
-        assert!(reg.lock().unwrap().clone_bodies.last().unwrap().get("host_nqn").is_none(), "none: not sent");
-    }
-
-    /// #236: a clone request names this host when it has an NQN, and the
-    /// file's NQN is its first `nqn.` line.
+    /// The NQN of a `hostnqn` file is its first `nqn.` line.
     #[test]
-    fn a_clone_request_names_this_host() {
+    fn a_hostnqn_file_names_this_host() {
         let n = "nqn.2014-08.org.nvmexpress:uuid:3f1c0a5e-1111-2222-3333-444455556666";
-        assert_eq!(clone_request("registry/x:1", Some(n)), serde_json::json!({"golden": "registry/x:1", "host_nqn": n}));
-        assert_eq!(clone_request("registry/x:1", None), serde_json::json!({"golden": "registry/x:1"}));
         assert_eq!(host_nqn_in(&format!("{n}\n")).as_deref(), Some(n));
         assert_eq!(host_nqn_in("\n# comment\n"), None);
     }
@@ -4728,7 +4641,7 @@ mod tests {
         assert_eq!(img.pull_image(coredns).await.unwrap(), reference);
         {
             let r = reg.lock().unwrap();
-            assert_eq!(r.minted, 0, "no clone at pull time: the container's root is its own clone");
+            assert!(r.others.is_empty(), "no clone at pull time, the container's root is its own: {:?}", r.others);
             assert_eq!(r.golden_lookups, vec![coredns.to_string()], "asked once");
         }
         // The config came with the record, keyed by the reference.
@@ -4739,13 +4652,15 @@ mod tests {
         assert!(e.contains("no ready golden") && e.contains("building"), "{e}");
         let e = img.pull_image("quay.io/a/nonesuch:1").await.unwrap_err().to_string();
         assert!(e.contains("not on this node (404") && e.contains("push the image"), "{e}");
-        assert_eq!(reg.lock().unwrap().minted, 0);
+        let e = img.pull_image("quay.io/a/unbuildable:1").await.unwrap_err().to_string();
+        assert!(e.contains("its build failed: layer 2 is not a tar"), "{e}");
+        assert!(reg.lock().unwrap().others.is_empty());
     }
 
-    /// #79: an image this node's registry has no golden of is asked of the
-    /// cluster (the clone route is the one that starts the fetch); its 503 is
-    /// the pull's failure, retried. A golden that turns ready meanwhile is
-    /// used, and the clone the demand minted is deleted (#104).
+    /// #79, #341: an image this node's registry has no golden of is asked of
+    /// the cluster with `?demand=true`, once per pull: its 503 is the pull's
+    /// failure, retried on the back-off, and a golden made here is used. No
+    /// clone is asked for, so nothing is exported to this host (#492).
     #[tokio::test]
     async fn an_image_not_on_this_node_is_asked_of_the_cluster() {
         let (url, reg) = fake_registry().await;
@@ -4757,8 +4672,8 @@ mod tests {
 
         assert_eq!(img.pull_image("quay.io/a/arrived:1").await.unwrap(), "template:sbr-arrived-1");
         let r = reg.lock().unwrap();
-        assert_eq!(r.minted, 1, "the demand minted one, because the golden was ready by then");
-        assert_eq!(r.deleted, vec!["c1".to_string()], "and it was deleted: the container makes its own root");
+        assert_eq!(r.demands, ["quay.io/a/elsewhere:1", "quay.io/a/arrived:1"], "each demanded once");
+        assert!(r.others.is_empty(), "no clone, no other route: {:?}", r.others);
     }
 
     fn bare(id: &str, sandbox: &str) -> Container {

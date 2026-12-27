@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+- **change:** An image the node lacks is demanded with `GET /v1/goldens/{image}?demand=true` (#341, for #492), not by minting a registry clone and deleting it. The clone was exported over NVMe/TCP to this node's host NQN, and nothing connected to it. Asking for that host's DH-HMAC-CHAP secret and TLS key there would have made the engine refuse this node everywhere without keys nobody kept. A pull now exports nothing and names no host. A golden whose build failed says why in the pull error. Needs stormblock-registry v0.58.0 (2026-11-07) or later.
 - **docs:** #414 is verified on nodes and closed in the work plan: `pod-attach-stdin-once` passed in the nightly `medium` runs 4f0f3cc362, 2008b67176 (pvetest1), 2a62c2e1af (pvetest3) and 231a4f67a9 (pvetest2). No code change.
 
 ## 2026-11-27

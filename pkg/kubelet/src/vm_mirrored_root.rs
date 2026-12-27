@@ -17,7 +17,9 @@
 //! 3. **Serve and attach**: `POST …/export/hosts {host_nqn}` names this
 //!    node, then this node's engine attaches the served volume as ublk. When
 //!    the head is another node, stormblock reaches it over NVMe/TCP and serves
-//!    it here (stormblock#328), as for a moved disk.
+//!    it here (stormblock#328), as for a moved disk. That engine asks the
+//!    head's for this host's DH-HMAC-CHAP secret and TLS key and connects
+//!    with them (stormblock#822): the kubelet neither asks for nor sees them.
 //!
 //! The volume is named [`volume_name`]: stormvm's name for the disk with
 //! [`SUFFIX`]. stormstorage names each leg on its engine after the volume, so

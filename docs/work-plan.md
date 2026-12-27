@@ -4,6 +4,19 @@ Moved out of CLAUDE.md on 2026-11-12: at 273 KB it filled the session's context 
 
 ## Work plan
 
+### In progress: #492 (P1), NVMe/TCP attaches use the host's DH-HMAC-CHAP secret and TLS key (stormblock#822); with #341
+2026-12-26. Who connects over NVMe/TCP for this repo (every `/attach` in it asks for ublk; no `nvme connect`, no `/exports`):
+1. [x] `StormpumpImages::demand`'s registry clone: exported to this node's NQN, never connected, deleted at once. Asking for keys
+   there would lock the NQN to keys nobody holds. So: `GET /v1/goldens/{image}?demand=true` (#341), no clone, no host, no keys.
+2. [x] Mirrored roots (#404) and moved disks (#302): this node's engine attaches the peer's volume (`mgmt/peers.rs`), asking for
+   both keys and using them since 21518b39. Nothing to pass here. stormstorage's own legs are stormstorage#141.
+3. [ ] VM backup/restore ships (#380): stormvm's `Transfer` attaches the store's volume for `nqn.2026-11.lo.storm:stormvm:<node>`
+   and ships with no keys. stormvm#165, then the stormvm bump here. The kubelet writes the `Transfer` into the object's status
+   (`storm.io/backup-transfer`, `storm.io/restore-transfer`), so the keys must never be in its serialized form (said on stormvm#165);
+   the bump adds a test here that no `DHHC-1:`/`NVMeTLSkey-1:` reaches a status.
+Then: a node run (a pull of an image the node lacks; a backup to a store; `GET /api/v1/nvme-hosts` `unprotected` lists no host
+of this repo) on a release with stormblock ⊇ 21518b39.
+
 ### Parked after a passed pve install: #436 (P2) + #474 + #468 (#472 closed), stormvm 319333d → 83a3f9a (60 commits, 17 fixes), with the disk-name change
 2026-11-27. The pin is 319333d (the issue's ac884c7 text is stale). stormvm main changes VM disk names `<ns>.<vm>-<disk>` →
 `<ns>.<vm>.<disk>` (stormvm#143, owner's decision A), so #474 lands with the bump. Plan:

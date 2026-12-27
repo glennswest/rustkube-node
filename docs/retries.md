@@ -68,9 +68,7 @@ for good.
 | Line | Call | Before | Now |
 |---|---|---|---|
 | 1819 | GET `/v1/goldens/{image}` (image config) | once | retried |
-| 1848 | POST `/v1/clones` (the demand that starts a cluster fetch) | once | not repeated after it left: it may have minted a clone. Its 503 "fetching" is the registry's answer, retried on the pull back-off |
-| 1860 | DELETE the clone minted meanwhile | once | retried |
-| 1869 | GET the golden record again | once | retried |
+| `demand` | GET `/v1/goldens/{image}?demand=true` (starts a cluster fetch and waits for it, #341) | once | once, 60 s: the registry has itself waited 45 s when it says 503 "fetching", and the pull back-off asks again |
 | 1959 | GET `/v1/goldens/{image}` (pull) | once | retried |
 
 ### stormdrive

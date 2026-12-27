@@ -158,7 +158,7 @@ Registry TLS (#167, stormblock-registry#55) is the same, with `--registry` and
 `--registry-ca`: once the registry serves `:5100` from a stormcert pair
 (stormcos#355), the node runs `--registry https://127.0.0.1:5100 --registry-ca
 /data/stormcert/ca.crt`. Every request carries the engine's token, which the
-registry takes as admin (`/v1/clones` needs it). The token is re-read at each
+registry takes as admin. The token is re-read at each
 request. It is never sent in clear to another host.
 
 Engine TLS (#312, stormcos#374): the URL's scheme decides. `https://` with no

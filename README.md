@@ -243,12 +243,10 @@ layer sits between the golden and what the workload writes. A pallet image's gol
 `/p/<path>` (#231), else the one the node's mount list names: the root volume's `/etc/stormblock/mounts` since
 stormcos#259, or `rd.stormblock.mount=` on older releases (on the line it wins); only then the path's own name. A golden with nothing mounted at its path runs the same way (#294): when `/etc/stormblock/carried` (one `<vol>:/p/<image>` per line, the mount list's grammar; the initramfs never reads it) or the mount list names it and the engine holds it sealed, the pull needs no mount and no registry golden, each container's root is a clone by volume name, and argv[0] and user names are read from that clone. A name no list has is never looked for in the engine (its slab also holds blanks such as `fastetcd-data.golden`), so other images cost no listing; a listed golden the slab does not hold goes to the registry; an engine that does not answer is ErrImagePull, retried. A pulled image's is the fstemplate sbregistry sealed for it, so a pull clones nothing: it finds
 the golden record (`GET /v1/goldens/{image}`, ready, `template_name`) and answers `template:<name>`. An image
-this node's registry has no golden of is asked of the cluster (#79): the kubelet posts sbregistry's clone route,
-the one that starts its cluster fetch, and its answer (503 "fetching it from the cluster", 404 "push the image")
-is the pull's ErrImagePull, retried on the back-off; a clone it minted because the golden became ready meanwhile
-is deleted (stormblock-registry#98 would make that a plain demand). The demand names this node's NVMe host NQN
-(`host_nqn`, from `/etc/nvme/hostnqn` under `/hostroot`) when it has one, so a clone's export admits this host alone
-(#236, stormblock-registry#102, stormblock#212). **A tag selects a golden version** (#86): for a
+this node's registry has no golden of is asked of the cluster (#79) by `GET /v1/goldens/{image}?demand=true` (#341):
+the registry fetches the image, makes its golden on this node and answers its record. Its refusal (503 "fetching it
+from the cluster", 404 "push the image") is the pull's ErrImagePull, retried on the back-off. No clone is minted, so
+a pull exports nothing over NVMe/TCP and names no host (#492). **A tag selects a golden version** (#86): for a
 component the release manifest lists (or the node carries as a pallet), `image: nextnfs:<sha12>` (or
 `nextnfs:golden-nextnfs-<sha12>`) at a version other than the release's is not the pallet: it is pulled through the
 registry as `registry/nextnfs:<sha12>`, stormcentral's name for the golden `golden-nextnfs-<sha12>`. The registry's
@@ -1143,6 +1141,8 @@ with `CAP_IPC_LOCK` effective. A pod that doesn't ask must see neither.
     as any restore. The memory is not on the store: such a VM starts cold.
   - **Stores:** `--backup-store` (configuration.md). The console's `GET /api/v1/vms/{ns}/{name}/backups`
     lists the node's snapshots and every store's points.
+  - **On the wire:** the ships are NVMe/TCP, and today unencrypted and without a host secret: the store's
+    volume is served to `nqn.2026-11.lo.storm:stormvm:<node>` by name alone (#492, stormvm#165).
 - **Snapshots: `VirtualMachineSnapshot`** (`snapshot.kubevirt.io/v1beta1`).
   - **Whose:** the node whose stormblock holds the VM's volumes, the one it
     runs on (`spec.source` is a `VirtualMachine` or a `VirtualMachineInstance`).
