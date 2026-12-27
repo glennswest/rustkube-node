@@ -2865,6 +2865,11 @@ new sbregistry work (file it); the kubelet half rides the existing pull + demand
        runs a passed release (pvetest1/2 failed 14.30-flowsdn, pvetest3 in maintenance, C2NR0Q2's 14.17 retired). Parking on a test
        is refused too (stormcentral#2022), so `medium` runs the four cases itself (`versions::cases`), every night on the first
        machine with a passed release. `version-forward`, `-back` and `-forward-again` passing there -> close #86.
+       2026-12-26 21:25 CT: `versions` refused again, and `medium` has not run since e369dd4: no machine runs a passed release.
+       Why: every 14.30 pve install fails its VM probe, as fedora-44 cannot reach a node from forge1: its layer answers 500
+       (stormblock-registry#314), vmimages asks forge1 over plain http (stormvm#164), and the node's catalog call sends
+       forge1 no credential (stormblock-registry#309). `version-forward` fetches from forge1 too. No code change. Held after
+       those three. Resume: read the newest `medium` run at >= e369dd4, else run `versions`; pass -> close #86.
 
 ### (history) Waiting on the owner: #86 (P2), versioned goldens for pods
 
