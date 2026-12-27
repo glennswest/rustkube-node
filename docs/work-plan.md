@@ -294,7 +294,7 @@ kube-system/coredns-ae7fa61ed9-0e2be/coredns: ready after 1 successes in a row` 
 controller-manager). Thresholds above 1 are the unit tests'; no system pod sets one. No code change. Re-shipped with an `api:`
 proof on that journal path; issue closed with what was seen. Noted: that read answered without a credential (stormcos#1026).
 
-### Parked after a passed pve install: #414, attach: the client's stdin end closes a stdinOnce container's stdin (stormpump_runtime.rs)
+### Done: #414, attach: the client's stdin end closes a stdinOnce container's stdin (stormpump_runtime.rs)
 
 `attach_to`'s stdin copier returned on EOF and left `console.stdin` open, and the engine also keeps a copy of the
 stdin's write end (#429), so the container never read EOF. Plan: carry `stdin_once` from the pod spec
@@ -340,6 +340,11 @@ apiserver, server1/7/8 last installs failed. Parked `--after-run 86c892cf3d`. Re
 (and #482 if `node-services-namespaces` runs); `error` again on pvetest2's apiserver → say so on #414, park after an install passes.
 35 min on: 86c892cf3d still queued; golden 1362272fcc (#405) errored on pvetest2's apiserver. Said on #414/#405. Parked
 `--after-install rustkube-node>=d48cb69@any:pve` (passed). Resume: medium there; pod-attach-stdin-once pass → close.
+2026-12-26: 86c892cf3d had ended `error` too (pvetest2's apiserver), but the nightly mediums ran the case since, and
+`pod-attach-stdin-once` passed in all four (`stdin-eof 18: hello from attach`): 4f0f3cc362 (12-06) and 2008b67176 (12-08,
+14.16-flowsdn) on pvetest1, 2a62c2e1af (12-15, 14.16) on pvetest3, 231a4f67a9 (12-17, 14.17-flowsdn) on pvetest2. Closed.
+Each run's one failure is `pod-multi-ready` (#406: no room for its claim). `node-services-namespaces` (#482) passed in all four.
+
 ### Done: #458, review 59fb97c4517b: an incremental backup's base from another store (vm_backup.rs)
 
 `older_done` picked the newest done backup of the VM on the node whatever its store. After `storm.io/backup-to`

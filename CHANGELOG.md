@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-26
+
+- **docs:** #414 is verified on nodes and closed in the work plan: `pod-attach-stdin-once` passed in the nightly `medium` runs 4f0f3cc362, 2008b67176 (pvetest1), 2a62c2e1af (pvetest3) and 231a4f67a9 (pvetest2). No code change.
+
 ## 2026-11-27
 
 - **change:** stormvm 319333d → 83a3f9a (#436): 60 commits, 17 of them fixes. These include qmp events kept while awaiting a reply, the ring arena reserved until an op is answered, disks detached only after the engine reports the exit, a snapshot's final sync bounded by its deadline, the console's serial session ending with its chardev, and aarch64 image URLs. It brings three kubelet changes with it:
