@@ -172,7 +172,7 @@ hypervisor that runs but takes no connection within 10 s is reported `Running` a
 Warning `ControlNotReady` Event that names the error.
 
 `attempts` counts start attempts. The `Started` Event is queued after `Running`, not awaited
-before it (an Event POST took 0.5–0.7 s on a busy apiserver).
+before it, so a busy apiserver's slow answer to the Event does not delay `Running`.
 
 ## Components and runtime selection
 
