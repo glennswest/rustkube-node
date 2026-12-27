@@ -1748,7 +1748,8 @@ kubelet is under test, not the scheduler.
     pod is not run and its `RealtimeRefused` Event names PREEMPT_RT.
   The pod cases skip, saying why, without an isolated set or the RuntimeClasses
   (stormcos#1477).
-- **versions** (< 15 min, declared in `test/requires.toml`, run on request, #86):
+- **versions** (< 15 min, declared in `test/requires.toml`, #86; `medium` runs
+  the same cases every night, and this suite runs them alone, on request):
   an image tag selects a golden version, rolled forward and back with no reboot.
   The component is nextnfs; the release's build `R` is read from the node's
   `/etc/stormcos/release/manifest.json`, and the version `V` is

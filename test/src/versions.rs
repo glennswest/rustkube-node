@@ -21,8 +21,9 @@
 //!   same template with no ErrImagePull at all: the version stays on the node,
 //!   so rolling forward again is a clone, not a fetch.
 //!
-//! On request (`stormcentral test run rustkube-node versions`), in no gate:
-//! it needs forge's registry to hold `golden-nextnfs-<V>` (stormcentral#542)
+//! The nightly `medium` suite runs these cases, so a node that passes an
+//! install is checked with nobody asking. On its own, on request
+//! (`stormcentral test run rustkube-node versions`). It needs forge's registry to hold `golden-nextnfs-<V>` (stormcentral#542)
 //! and the node to name forge as a peer (stormcos#271).
 
 use std::sync::Arc;
@@ -148,7 +149,14 @@ async fn run_pod(env: &Env, api: &Api, name: &str, tag: &str, within: Duration) 
     Ok(Ran { golden, events, secs })
 }
 
+/// The suite on its own: the cases, then the namespace emptied.
 pub async fn run(env: Arc<Env>, api: Api, r: &mut Report) {
+    cases(&env, &api, r).await;
+    cleanup(&env, &api, r).await;
+}
+
+/// The four cases. `medium` runs them too, and empties the namespace itself.
+pub async fn cases(env: &Env, api: &Api, r: &mut Report) {
     let t = Instant::now();
     let names = ["version-release", "version-forward", "version-back", "version-forward-again"];
     let skip_rest = |r: &mut Report, from: usize, why: &str| {
@@ -156,31 +164,31 @@ pub async fn run(env: Arc<Env>, api: Api, r: &mut Report) {
             r.record(n, Outcome::Skip(why.to_string()), 0, None);
         }
     };
-    let manifest = match read_manifest(&env, &api).await {
+    let manifest = match read_manifest(env, api).await {
         Ok(m) => m,
         Err(o) => {
             r.record(names[0], o, t.elapsed().as_millis(), None);
             skip_rest(r, 1, "the release manifest could not be read");
-            return cleanup(&env, &api, r).await;
+            return;
         }
     };
     let Some(release) = release_sha12(&manifest) else {
         r.record(names[0], Outcome::Skip(format!("the release manifest lists no golden-{COMPONENT}-<sha12>")), 0, None);
         skip_rest(r, 1, "no release version of nextnfs to roll from");
-        return cleanup(&env, &api, r).await;
+        return;
     };
     r.record(names[0], Outcome::Pass(format!("the release's {COMPONENT} is golden-{COMPONENT}-{release}")), t.elapsed().as_millis(), None);
 
     let wanted = std::env::var("RUSTKUBE_NODE_TEST_GOLDEN_VERSION").ok().filter(|v| !v.is_empty());
     let Some(version) = pick_version(&release, wanted.as_deref()) else {
         skip_rest(r, 1, &format!("no {COMPONENT} version other than the release's ({release}) is known"));
-        return cleanup(&env, &api, r).await;
+        return;
     };
     let template = template_of(&version);
 
     // Forward: the version, fetched on demand (or held from an earlier run).
     let t = Instant::now();
-    let forward = run_pod(&env, &api, "version-forward", &version, env.budget(Duration::from_secs(600), MARGIN)).await;
+    let forward = run_pod(env, api, "version-forward", &version, env.budget(Duration::from_secs(600), MARGIN)).await;
     let forward = match forward {
         Err(o) => o,
         Ok(ran) if !ran.golden.contains(&template) => {
@@ -197,12 +205,12 @@ pub async fn run(env: Arc<Env>, api: Api, r: &mut Report) {
     r.record(names[1], forward, t.elapsed().as_millis(), None);
     if !forward_ok {
         skip_rest(r, 2, "version-forward did not pass");
-        return cleanup(&env, &api, r).await;
+        return;
     }
 
     // Back: the release's tag runs the pallet.
     let t = Instant::now();
-    let back = match run_pod(&env, &api, "version-back", &release, env.budget(Duration::from_secs(180), MARGIN)).await {
+    let back = match run_pod(env, api, "version-back", &release, env.budget(Duration::from_secs(180), MARGIN)).await {
         Err(o) => o,
         Ok(ran) if ran.golden.contains(&format!("component-{COMPONENT}-")) => {
             Outcome::Fail(format!("{COMPONENT}:{release} (the release's) was cloned from {:?}, not the pallet", ran.golden))
@@ -213,7 +221,7 @@ pub async fn run(env: Arc<Env>, api: Api, r: &mut Report) {
 
     // Forward again: no fetch, no pull error.
     let t = Instant::now();
-    let again = match run_pod(&env, &api, "version-forward-again", &version, env.budget(Duration::from_secs(180), MARGIN)).await {
+    let again = match run_pod(env, api, "version-forward-again", &version, env.budget(Duration::from_secs(180), MARGIN)).await {
         Err(o) => o,
         Ok(ran) if !ran.golden.contains(&template) => {
             Outcome::Fail(format!("{COMPONENT}:{version} again was cloned from {:?}, not {template}", ran.golden))
@@ -225,7 +233,6 @@ pub async fn run(env: Arc<Env>, api: Api, r: &mut Report) {
         Ok(ran) => Outcome::Pass(format!("{COMPONENT}:{version} again Succeeded in {} s on {} with no fetch", ran.secs, ran.golden)),
     };
     r.record(names[3], again, t.elapsed().as_millis(), None);
-    cleanup(&env, &api, r).await;
 }
 
 async fn cleanup(env: &Env, api: &Api, r: &mut Report) {

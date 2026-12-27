@@ -2806,7 +2806,7 @@ claims and pulls already use. Cost on 11.91 warm: ~0.4–1.3 s per start (clone,
 stormpump#107) and a volume per container. Asked on #104: A private by default + readOnlyRootFilesystem keeps the
 shared root (recommended), B private only when asked, C A with pre-minted clones.
 
-### Waiting on stormcentral#542 + stormcos#271 (deploys): #86 (P2), versioned goldens for pods (owner 10-09: A, copy on demand, as replication)
+### Code complete, node check in the nightly `medium`: #86 (P2), versioned goldens for pods (owner 10-09: A, copy on demand, as replication)
 
 2026-10-09. Found: component goldens are engine volumes on forge, `golden-<c>-<sha12>`, shown as
 `registry/<c>:<sha12>` (stormcentral `goldens::image_ref`), not pushed to forge's sbregistry; the release manifest's
@@ -2843,6 +2843,10 @@ new sbregistry work (file it); the kubelet half rides the existing pull + demand
        newest passed release (pvetest2/3 installing 14.09; pvetest1 14.08-flowsdn, C2NR0Q2, server8 14.07-flowsdn failed). No code
        change. Held `--after-install rustkube-node>=4b96e0c@any:pve`. Resume: the same run; pass -> close #86.
        23:50Z: pvetest2 has a passed install; `versions` 5fede12197 queued there at b32abae. Parked `--after-run 5fede12197`.
+       2026-12-27: 5fede12197 ended error before any case (pvetest2's apiserver down). `test run … versions` refused again: no machine
+       runs a passed release (pvetest1/2 failed 14.30-flowsdn, pvetest3 in maintenance, C2NR0Q2's 14.17 retired). Parking on a test
+       is refused too (stormcentral#2022), so `medium` runs the four cases itself (`versions::cases`), every night on the first
+       machine with a passed release. `version-forward`, `-back` and `-forward-again` passing there -> close #86.
 
 ### (history) Waiting on the owner: #86 (P2), versioned goldens for pods
 

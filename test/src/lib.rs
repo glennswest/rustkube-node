@@ -32,7 +32,7 @@
 //!   cores, memory on their NUMA nodes), and `realtime-hard` refused on a
 //!   kernel without PREEMPT_RT (`realtime.rs`). Skips without an isolated set
 //!   and the RuntimeClasses (stormcos#1477).
-//! - `versions` (< 15 min, #86, on request only): an image tag selects a
+//! - `versions` (< 15 min, #86, on request; also in `medium`): an image tag selects a
 //!   golden version: a pod of `nextnfs:<sha12>` not in the release runs on
 //!   that version's template (fetched from a peer once), the release's tag
 //!   runs the pallet again, and the version again needs no fetch

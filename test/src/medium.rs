@@ -44,6 +44,9 @@
 //! the reason ("not enough room", or the scheduler's "no published storage
 //! capacity") and never bind. Skip when the node can still take the largest
 //! class.
+//!
+//! **Golden versions** (#86): the four cases of [`crate::versions`], last
+//! before the reclaim check. A version the node lacks is fetched from forge.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -208,6 +211,8 @@ pub async fn run(env: Arc<Env>, api: Api, r: &mut Report, pod_cases: PodCases) {
     let o = crate::node_volumes::restored(&env, &api, within(&env, Duration::from_secs(120))).await;
     r.record("node-volumes-restored", o, t.elapsed().as_millis(), None);
     record_pod_cases(pod_cases, r).await;
+    // A tag selects a golden version (#86): forward, back, forward again.
+    crate::versions::cases(&env, &api, r).await;
 
     let t = Instant::now();
     let o = match k8s::drain(&env, &api, env.budget(Duration::from_secs(300), Duration::from_secs(10))).await {

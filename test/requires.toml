@@ -147,7 +147,8 @@ cluster_read = [
 # needs forge's registry >= v0.45.0 (stormcentral#542) and the node's forge
 # peer (stormcos#271). `RUSTKUBE_NODE_TEST_GOLDEN_VERSION` names the version;
 # else the first of versions.rs's candidates that is not the release's. The
-# fetched template stays on the node (the registry's cache). On request
+# fetched template stays on the node (the registry's cache). `medium` runs the
+# same cases; this suite runs them alone, on request
 # (`stormcentral test run rustkube-node versions`). By day: 15 min.
 budget_secs = 900
 cluster_read = [

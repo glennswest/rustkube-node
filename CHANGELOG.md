@@ -2,6 +2,8 @@
 
 ## 2026-12-27
 
+- **test:** The nightly `medium` suite runs the golden version cases (#86): `nextnfs:<sha12>` not in the release runs on its own template, the release's tag on the pallet, and the version again with no fetch. They ran on request only, and every request so far met a machine that was down or on no passed release, so the feature has not been seen on a node yet.
+
 - **fix:** No log fills its volume (#493, the owner's "rotate and delete logs"). forge1's `rustkube-node-logs` volume (53.5 MiB usable) was full at its 15:53 boot on 2026-12-26, and `kubelet.log` could not be written from 16:43. All of it was the kubelet's own log: stormd keeps files by count, and the image's limits (8 MiB, 3 rotations, 5 finished runs) allow 72 MiB. Nothing deletes for want of room, so it stayed full.
   - The kubelet now holds every node service's log directory, and `/var/log/pods`, under a cap (`log_cap.rs`, every 30 s): live files rotated by size and daily, 5 rotations and 5 finished runs per process, the oldest deleted first past `--node-log-max-size` (new, `40Mi`) or 75 % of the volume, and a WARN at 80 % used. A full volume is freed by the first pass.
   - `deploy/build-image.sh`: stormd's limits for this image are 4 MiB, 4 rotations and 4 runs, 36 MiB at most. The image test checks that they fit the cap.
