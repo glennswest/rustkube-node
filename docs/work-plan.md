@@ -91,12 +91,14 @@ or `[lints.rust] unexpected_cfgs`), whichever matches how ebpf.rs is meant to be
 Done 20660e9 + 7d1a210 (~130 lints; csi.v1.rs's 30 were prost's generated docs). sc-build: workspace clippy -D warnings rc 0,
 `-p proxy --features ebpf` rc 0, cargo test rc 0 (849 kubelet), test crate test + clippy rc 0, check-stubs rc 0. Closed both.
 
-### Parked after run 86c892cf3d: #482 (P2), medium's requires.toml asks no cluster read of pods (`node-services-namespaces` 403)
+### Done, closed 2026-12-27: #482 (P2), medium's requires.toml asks no cluster read of pods (`node-services-namespaces` 403)
 2026-11-26. Seen in b03b7929eb (pvetest1): `node-services-namespaces` (#418) got 403 listing
 `/api/v1/pods?labelSelector=storm.io/component=node-service` across namespaces; `[medium]`'s `cluster_read` had no `pods`.
 Fixed in e87605d (`{ apiGroup = "", resource = "pods" }`, CHANGELOG). No code: the runner reads requires.toml. Verified by
 medium 720e32489a (pvetest2, at c1129da ⊇ e87605d; the same run #414 waits on). Done when `node-services-namespaces` runs
 (no 403): its own pass or fail is #418's. Parked `--after-run 720e32489a`.
+2026-12-27: verified by the nightly medium runs, all at commits with e87605d: 4f0f3cc362 and 2008b67176 (pvetest1), 2a62c2e1af
+(pvetest3, cilium), 231a4f67a9 (pvetest2). The runner grants `pods`, and `node-services-namespaces` passed in each.
 
 ### Parked after stormcentral#1846: #480 (P1), the rustkube-node golden built here: `deploy/build-image.sh` (stage mode retired, stormcentral#1836)
 
