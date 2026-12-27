@@ -854,7 +854,7 @@ still refused with the switch on → read the guest's AVC (`ausearch -m avc -c q
 b7fa47aa20 errored (pvetest3's apiserver no /readyz in 10 min: the machine). 1362272fcc still queued. Reported on #405; parked
 `--after-run 1362272fcc`.
 1362272fcc errored too (pvetest2's apiserver). Parked `--after-install` a passed pve install; then golden; vmi-agent-keys True → close.
-### Parked after stormrdp#70 (no test machine): #421 (P2), direct kernel boot from the golden's kernel (vmcloud-image-operator#62, stormvm#111)
+### Parked after stormcentral#2542 (vmimages data_size 1G): #421 (P2), direct kernel boot from the golden's kernel (vmcloud-image-operator#62, stormvm#111)
 2026-11-20. Finding: no mount is needed. stormvm's machine spec is `root: Root::Inherit`, which stormpump documents as "the
 host's mount view", and `/data/vmimages` is a pallet volume mounted on the host (stormcos boot.d `volume vmidata /data/vmimages`);
 the hypervisor already opens other host paths (the qemu pallet's firmware) with no mount. The ENOENT in the issue was predicted,
@@ -893,6 +893,12 @@ Unschedulable, `pvetest2: Insufficient memory` (never reached the kubelet; it pa
 VMI's cases, kept for `vmi-start-control`; `with_retired` test); sc-build 20261127-000108-00fb5fd2. Same run: `vmi-start-control`
 pass (#325), `vmi-pod-network` pass on flowsdn (#426). Parked `--after vmcloud-image-operator#102`. Resume: golden on pvetest2;
 both #421 cases pass → close.
+2026-12-27: handed back (#102 closed: a CloudImage with no kernel now says why). Nothing to code here. `data_size` is still 64M in the
+registry and on every node's `vmimages-data`; Fedora 44's kernel + initramfs are 68 MB, so `vmi-direct-kernel` can only skip. It was
+asked in comments of closed issues only: filed stormcentral#2542. `test run … golden` was refused too (no machine on a passed release).
+Parked `--after stormcentral#2542`. Resume: once a release carries the 1G volume, `stormcentral test run rustkube-node golden`;
+`vmi-kernel-outside-refused` and `vmi-direct-kernel` pass → close.
+
 ### Parked after stormcentral#1271 (a two-node record): #404 (P0), a VM root on a stormstorage mirrored volume filled from its golden (stormstorage#113 B')
 2026-11-20. The owner chose B' on stormstorage#113 (built there: 2ef4b37, `from_golden`). Plan (`vm_mirrored_root.rs`):
 - Asked for by the VMI annotation `storm.io/mirrored-disks: {"<disk>": <copies ≥ 2>}` (the VM template's annotations reach the
