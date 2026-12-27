@@ -21,6 +21,9 @@ MiB, and stormd deletes only by count, so ENOSPC never clears. forge1's `rustkub
 5. [ ] Shipped with a proof, checked on the first test machine whose install carries it: the kubelet's own line `log directory held under a
    cap` for rustkube-node (a fresh install has nothing to delete). forge1 (an appliance, not a test machine) recovers when it is updated:
    `old logs deleted` for rustkube-node there, and kubelet.log growing again.
+   2026-12-26 21:30 CT, the owner's order (#493 first): no code left; the image is golden-rustkube-node-4e5882a03647 (4f65bbc). forge1
+   still cannot write kubelet.log (03:24Z). Releases have been blocked since 12-20 (stormuefi#99, stormcos#1827, #1828), so nothing
+   delivers it; asked the master for a targeted release. stormd#121 and stormcos#1839 are not queued: asked for both.
 
 ### Parked after stormvm#165: #492 (P1), NVMe/TCP attaches use the host's DH-HMAC-CHAP secret and TLS key (stormblock#822); with #341
 2026-12-26. Who connects over NVMe/TCP for this repo (every `/attach` in it asks for ublk; no `nvme connect`, no `/exports`):
